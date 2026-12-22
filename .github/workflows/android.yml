@@ -40,7 +40,7 @@ jobs:
           # One crossfade joins the end of the footage to its beginning.
           # Trimming from the crossfade point makes the first and last frames match.
           ffmpeg -y -threads 2 -i /tmp/fire.webm \
-            -filter_complex "[0:v]setpts=1.111111*PTS,fps=20,format=yuv420p,split=2[a][b];[a][b]xfade=transition=fade:duration=1.5:offset=${OFFSET},trim=start=${START}:duration=${LENGTH},setpts=PTS-STARTPTS[out]" \
+            -filter_complex "[0:v]setpts=1.111111*PTS,fps=20,crop=800:450:240:100,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p,split=2[a][b];[a][b]xfade=transition=fade:duration=1.5:offset=${OFFSET},trim=start=${START}:duration=${LENGTH},setpts=PTS-STARTPTS[out]" \
             -map "[out]" -an -c:v libx264 -preset ultrafast -tune fastdecode -threads 2 -crf 25 -profile:v baseline -level 4.0 -pix_fmt yuv420p -movflags +faststart \
             app/src/main/assets/scenes/fireplace.mp4
           AUDIO_URL="$(curl -fsSL --retry 4 --retry-delay 2 \
@@ -49,7 +49,7 @@ jobs:
             python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
           curl -fL --retry 4 --retry-delay 2 --connect-timeout 20 "$AUDIO_URL" -o /tmp/fire.wav
           ffmpeg -y -stream_loop -1 -i /tmp/fire.wav -t 60 \
-            -af "loudnorm=I=-9:LRA=5:TP=-1.0,alimiter=limit=0.98" \
+            -af "acompressor=threshold=-28dB:ratio=4:attack=15:release=250,loudnorm=I=-14:LRA=7:TP=-1.0,alimiter=limit=0.95" \
             -ac 2 -ar 44100 -b:a 160k app/src/main/assets/audio/crackle.mp3
           test -s app/src/main/assets/scenes/fireplace.mp4
           test -s app/src/main/assets/audio/crackle.mp3
