@@ -23,24 +23,30 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-      - name: Download fireplace media from Wikimedia Commons
+      - name: Download long close-up fire footage
         run: |
           mkdir -p app/src/main/assets/scenes app/src/main/assets/audio
           VIDEO_URL="$(curl -fsSL --retry 4 --retry-delay 3 \
-            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AKaminfeuer.webm&prop=imageinfo&iiprop=url&format=json' \
-            -H 'User-Agent: FireplaceTV/0.1 (Android TV screensaver)' | \
+            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFire%20burning.webm&prop=imageinfo&iiprop=url&format=json' \
+            -H 'User-Agent: FireplaceTV/0.2 (Android TV screensaver)' | \
             python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(iter(d["query"]["pages"].values()))["imageinfo"][0]["url"])')"
           curl -fL --retry 4 --retry-delay 3 --connect-timeout 30 "$VIDEO_URL" -o /tmp/fireplace-source.webm
           test -s /tmp/fireplace-source.webm
-          ffmpeg -y -i /tmp/fireplace-source.webm -an \
-            -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=25,format=yuv420p" \
-            -c:v libx264 -preset veryfast -crf 23 -movflags +faststart -t 90 \
+          DURATION="$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/fireplace-source.webm)"
+          SLOW_DURATION="$(awk -v d="$DURATION" 'BEGIN { printf "%.6f", d / 0.90 }')"
+          OFFSET1="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", d - 2 }')"
+          OFFSET2="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", 2*d - 4 }')"
+          START="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", d - 1 }')"
+          LENGTH="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", d - 2 }')"
+          ffmpeg -y -i /tmp/fireplace-source.webm \
+            -filter_complex "[0:v]setpts=PTS-STARTPTS,setpts=1.111111*PTS,fps=25,scale=2150:1210:force_original_aspect_ratio=increase,crop=1920:1080:(iw-1920)/2:(ih-1080)/2,format=yuv420p,split=3[v1][v2][v3];[v1][v2]xfade=transition=fade:duration=2:offset=${OFFSET1}[ab];[ab][v3]xfade=transition=fade:duration=2:offset=${OFFSET2},trim=start=${START}:duration=${LENGTH},setpts=PTS-STARTPTS[outv]" \
+            -map "[outv]" -an -c:v libx264 -preset veryfast -crf 22 -movflags +faststart \
             app/src/main/assets/scenes/fireplace.mp4
           curl -fL --retry 4 --retry-delay 3 --connect-timeout 30 \
             "https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav" \
             -o /tmp/fire-crackle.wav
-          ffmpeg -y -i /tmp/fire-crackle.wav -t 60 -ac 2 -ar 44100 -b:a 128k \
-            app/src/main/assets/audio/crackle.mp3
+          ffmpeg -y -i /tmp/fire-crackle.wav -t 60 -af "loudnorm=I=-9:LRA=5:TP=-1.0,alimiter=limit=0.98" \
+            -ac 2 -ar 44100 -b:a 160k app/src/main/assets/audio/crackle.mp3
           test -s app/src/main/assets/scenes/fireplace.mp4
           test -s app/src/main/assets/audio/crackle.mp3
       - name: Install Gradle
@@ -52,6 +58,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FireplaceTV-0.1-debug
+          name: FireplaceTV-0.2-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
