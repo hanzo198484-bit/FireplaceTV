@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           # First make a lightweight silent source clip for the TV decoder.
           ffmpeg -hide_banner -y -i /tmp/fireplace-source.webm -an -vf "fps=20,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p" -c:v libx264 -preset ultrafast -threads 2 -crf 27 -maxrate 1500k -bufsize 3000k -movflags +faststart /tmp/fireplace-source.mp4
-          DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 /tmp/christmas-source.mp4)"
+          DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 /tmp/fireplace-source.mp4)"
           python3 - "$DURATION" <<'PY'
           import sys
           d=float(sys.argv[1])
@@ -67,7 +67,7 @@ jobs:
           python3 - "$DURATION" <<'PY'
           import sys
           d=float(sys.argv[1]); fade=1.0; count=27
-          inputs=' '.join(f'-i /tmp/christmas-source.mp4' for _ in range(count))
+          inputs=' '.join(f'-i /tmp/fireplace-source.mp4' for _ in range(count))
           filters=[]
           for i in range(count):
               filters.append(f'[{i}:v]setpts=PTS-STARTPTS[v{i}]')
@@ -81,7 +81,7 @@ jobs:
           open('/tmp/video-build.sh','w').write('#!/usr/bin/env bash\nset -euo pipefail\n'+cmd+'\n')
           PY
           bash /tmp/video-build.sh
-          # Build ~6 minutes of gentle sound from 13 overlapping copies of the CC0 recording.
+          # Build ~6 minutes of gentle sound from 13 overlapping copies of the downloaded fire recording.
           python3 - <<'PY'
           count=13
           split='[0:a]asplit='+str(count)+''.join(f'[a{i}]' for i in range(count))+';'
@@ -96,7 +96,7 @@ jobs:
           PY
           ffmpeg -hide_banner -y -i /tmp/fire.wav -filter_complex_script /tmp/audio-filter.txt -map "[a]" -t 360 -c:a aac -b:a 128k -ar 44100 -ac 2 /tmp/fire-soft.m4a
           # Mux the long crossfaded visual and softened, independently recorded fire audio.
-          ffmpeg -hide_banner -y -i /tmp/christmas-long.mp4 -i /tmp/fire-soft.m4a -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -shortest -movflags +faststart app/src/main/assets/scenes/fireplace.mp4
+          ffmpeg -hide_banner -y -i /tmp/fireplace-long.mp4 -i /tmp/fire-soft.m4a -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -shortest -movflags +faststart app/src/main/assets/scenes/fireplace.mp4
           ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate -show_entries format=duration,size -of json app/src/main/assets/scenes/fireplace.mp4
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
