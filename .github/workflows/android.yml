@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p app/src/main/assets/scenes
           ~/.local/bin/yt-dlp --no-playlist --no-warnings -f "best[ext=mp4]/best" \
-            -o /tmp/fireplace-source.%(ext)s \
+            -o '/tmp/fireplace-source.%(ext)s' \
             "https://pixabay.com/videos/fireplace-fire-flame-firewood-log-19166/"
           SOURCE="$(find /tmp -maxdepth 1 -name 'fireplace-source.*' -type f | head -n 1)"
           test -n "$SOURCE"
