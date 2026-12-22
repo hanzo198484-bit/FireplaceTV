@@ -1,8 +1,10 @@
 name: Android APK
 on:
   push:
-    branches: [ main ]
+    branches: [ main, christmas-interior-redesign ]
   workflow_dispatch:
+  pull_request:
+    branches: [ main ]
 permissions:
   contents: read
 jobs:
@@ -24,31 +26,77 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-      - name: Download fireplace source
+      - name: Download a close-up fireplace scene
         timeout-minutes: 20
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets/scenes
-          VIDEO_URL="$(curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 180 \
-            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AMount_Rainier_Holiday_Hearth.webm&prop=imageinfo&iiprop=url&format=json' \
-            -H 'User-Agent: FireplaceTV/0.3 (Android TV screensaver)' | \
+          # Wikimedia Commons: Fireplace 1 (2021-02-14), 3840x2160 close-up fireplace footage.
+          FILE_URL="$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 \
+            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFireplace_1_2021-02-14.webm&prop=imageinfo&iiprop=url&format=json' \
+            -H 'User-Agent: FireplaceTV/0.4 (Android TV screensaver)' | \
             python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
-          echo "Resolved source URL from Wikimedia Commons."
-          curl -fL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 1200 "$VIDEO_URL" -o /tmp/hearth.webm
-          test -s /tmp/hearth.webm
-          ls -lh /tmp/hearth.webm
-          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height -show_entries format=duration,size -of json /tmp/hearth.webm
-      - name: Encode Android-compatible scene
+          curl -fL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 "$FILE_URL" -o /tmp/fireplace-source.webm
+          test -s /tmp/fireplace-source.webm
+          ffprobe -v error -show_entries stream=codec_type,width,height -show_entries format=duration,size -of json /tmp/fireplace-source.webm
+      - name: Download calm fire sound
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          AUDIO_URL="$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 \
+            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFire_Crackle.wav&prop=imageinfo&iiprop=url&format=json' \
+            -H 'User-Agent: FireplaceTV/0.4 (Android TV screensaver)' | \
+            python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
+          curl -fL --retry 5 --retry-all-errors --retry-delay 4 --connect-timeout 30 --max-time 180 "$AUDIO_URL" -o /tmp/fire.wav
+          test -s /tmp/fire.wav
+          ffprobe -v error -show_entries format=duration,size -of json /tmp/fire.wav
+      - name: Build a long seamless fireplace close-up
         timeout-minutes: 45
         run: |
           set -euo pipefail
-          # Encode a six-minute calm section. VideoView repeats it locally; audio stays muxed and synchronized.
-          timeout 40m ffmpeg -hide_banner -y -threads 2 -i /tmp/hearth.webm -t 360 \
-            -vf "setpts=1.111111*PTS,fps=20,crop=900:506:510:287,scale=1920:1080:flags=fast_bilinear,eq=brightness=0.10:contrast=1.05:saturation=1.15,setsar=1,format=yuv420p" \
-            -af "atempo=0.9" -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1800k -bufsize 3600k -profile:v main -level 4.0 \
-            -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart \
-            app/src/main/assets/scenes/fireplace.mp4
-          test -s app/src/main/assets/scenes/fireplace.mp4
+          # First make a lightweight silent source clip for the TV decoder.
+          ffmpeg -hide_banner -y -i /tmp/fireplace-source.webm -an -vf "fps=20,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p" -c:v libx264 -preset ultrafast -threads 2 -crf 27 -maxrate 1500k -bufsize 3000k -movflags +faststart /tmp/fireplace-source.mp4
+          DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 /tmp/fireplace-source.mp4)"
+          python3 - "$DURATION" <<'PY'
+          import sys
+          d=float(sys.argv[1])
+          if d < 8: raise SystemExit(f'Source clip too short: {d:.2f}s')
+          print(f'Prepared {d:.2f}s source clip')
+          PY
+          # Crossfade repeated video copies so the short stock shot does not jump hard at each loop.
+          python3 - "$DURATION" <<'PY'
+          import sys
+          d=float(sys.argv[1]); fade=1.0; count=27
+          inputs=' '.join(f'-i /tmp/fireplace-source.mp4' for _ in range(count))
+          filters=[]
+          for i in range(count):
+              filters.append(f'[{i}:v]setpts=PTS-STARTPTS[v{i}]')
+          prev='v0'
+          for i in range(1,count):
+              out=f'x{i}'
+              offset=i*(d-fade)
+              filters.append(f'[{prev}][v{i}]xfade=transition=fade:duration={fade}:offset={offset:.3f}[{out}]')
+              prev=out
+          cmd=f'ffmpeg -hide_banner -y -filter_complex_threads 2 {inputs} -filter_complex "'+';'.join(filters)+f'" -map "[{prev}]" -pix_fmt yuv420p -t 360 -an -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1500k -bufsize 3000k -profile:v main -level 4.0 -movflags +faststart /tmp/fireplace-long.mp4'
+          open('/tmp/video-build.sh','w').write('#!/usr/bin/env bash\nset -euo pipefail\n'+cmd+'\n')
+          PY
+          bash /tmp/video-build.sh
+          # Build ~6 minutes of gentle sound from 13 overlapping copies of the downloaded fire recording.
+          python3 - <<'PY'
+          count=13
+          split='[0:a]asplit='+str(count)+''.join(f'[a{i}]' for i in range(count))+';'
+          chain=[]
+          prev='a0'
+          for i in range(1,count):
+              out=f's{i}'
+              chain.append(f'[{prev}][a{i}]acrossfade=d=3:c1=tri:c2=tri[{out}]')
+              prev=out
+          graph=split+';'.join(chain)+f';[{prev}]atrim=0:360,asetpts=PTS-STARTPTS,highpass=f=90,lowpass=f=6500,acompressor=threshold=-24dB:ratio=4:attack=25:release=300,volume=0.38,alimiter=limit=0.70[a]'
+          open('/tmp/audio-filter.txt','w').write(graph)
+          PY
+          ffmpeg -hide_banner -y -i /tmp/fire.wav -filter_complex_script /tmp/audio-filter.txt -map "[a]" -t 360 -c:a aac -b:a 128k -ar 44100 -ac 2 /tmp/fire-soft.m4a
+          # Mux the long crossfaded visual and softened, independently recorded fire audio.
+          ffmpeg -hide_banner -y -i /tmp/fireplace-long.mp4 -i /tmp/fire-soft.m4a -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -shortest -movflags +faststart app/src/main/assets/scenes/fireplace.mp4
           ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate -show_entries format=duration,size -of json app/src/main/assets/scenes/fireplace.mp4
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -59,6 +107,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FireplaceTV-0.3-debug
+          name: FireplaceTV-0.4-fireplace-closeup
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
