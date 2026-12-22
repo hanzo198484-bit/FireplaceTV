@@ -26,14 +26,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-      - name: Download a Christmas living-room scene
+      - name: Download a close-up fireplace scene
         timeout-minutes: 20
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets/scenes
-          # Pexels clip 35068795: 4K, 16:9, Christmas fireplace and decorated tree.
+          # Pexels clip 6755352: 1920x1080, 83 seconds, close-up of burning firewood in a fireplace.
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 --connect-timeout 30 --max-time 180 \
-            'https://www.pexels.com/video/cozy-christmas-fireplace-ambiance-35068795/' \
+            'https://www.pexels.com/video/close-up-of-burning-firewood-6755352/' \
             -H 'User-Agent: Mozilla/5.0 FireplaceTV/0.4' -o /tmp/pexels.html
           VIDEO_URL="$(python3 - <<'PY'
           import re
