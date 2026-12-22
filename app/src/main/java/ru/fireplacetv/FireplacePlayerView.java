@@ -59,10 +59,10 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
 
     private void prepareVideo() {
         try {
+            android.content.res.AssetFileDescriptor afd = getContext().getAssets().openFd("scenes/fireplace.mp4");
             video = new MediaPlayer();
-            video.setDataSource(getContext().getAssets().openFd("scenes/fireplace.mp4").getFileDescriptor(),
-                    getContext().getAssets().openFd("scenes/fireplace.mp4").getStartOffset(),
-                    getContext().getAssets().openFd("scenes/fireplace.mp4").getLength());
+            video.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            afd.close();
             video.setDisplay(surface.getHolder());
             video.setLooping(true);
             video.setOnPreparedListener(mp -> {
