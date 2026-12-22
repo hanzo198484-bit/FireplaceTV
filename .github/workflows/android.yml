@@ -8,6 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -23,32 +24,36 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-      - name: Download long close-up fire footage
+      - name: Prepare efficient seamless fireplace loop
         run: |
+          set -euo pipefail
           mkdir -p app/src/main/assets/scenes app/src/main/assets/audio
-          VIDEO_URL="$(curl -fsSL --retry 4 --retry-delay 3 \
+          VIDEO_URL="$(curl -fsSL --retry 4 --retry-delay 2 \
             'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFire%20burning.webm&prop=imageinfo&iiprop=url&format=json' \
-            -H 'User-Agent: FireplaceTV/0.2 (Android TV screensaver)' | \
-            python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(iter(d["query"]["pages"].values()))["imageinfo"][0]["url"])')"
-          curl -fL --retry 4 --retry-delay 3 --connect-timeout 30 "$VIDEO_URL" -o /tmp/fireplace-source.webm
-          test -s /tmp/fireplace-source.webm
-          DURATION="$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/fireplace-source.webm)"
-          SLOW_DURATION="$(awk -v d="$DURATION" 'BEGIN { printf "%.6f", d / 0.90 }')"
-          OFFSET1="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", d - 2 }')"
-          OFFSET2="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", 2*d - 4 }')"
-          START="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", d - 1 }')"
-          LENGTH="$(awk -v d="$SLOW_DURATION" 'BEGIN { printf "%.6f", d - 2 }')"
-          ffmpeg -y -i /tmp/fireplace-source.webm \
-            -filter_complex "[0:v]setpts=PTS-STARTPTS,setpts=1.111111*PTS,fps=25,scale=2150:1210:force_original_aspect_ratio=increase,crop=1920:1080:(iw-1920)/2:(ih-1080)/2,format=yuv420p,split=3[v1][v2][v3];[v1][v2]xfade=transition=fade:duration=2:offset=${OFFSET1}[ab];[ab][v3]xfade=transition=fade:duration=2:offset=${OFFSET2},trim=start=${START}:duration=${LENGTH},setpts=PTS-STARTPTS[outv]" \
-            -map "[outv]" -an -c:v libx264 -preset veryfast -crf 22 -movflags +faststart \
+            -H 'User-Agent: FireplaceTV/0.2' | \
+            python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
+          curl -fL --retry 4 --retry-delay 2 --connect-timeout 20 "$VIDEO_URL" -o /tmp/fire.webm
+          DURATION="$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/fire.webm)"
+          OFFSET="$(awk -v d="$DURATION" 'BEGIN { printf "%.4f", d/0.90-1.5 }')"
+          START="$OFFSET"
+          LENGTH="$OFFSET"
+          # One crossfade joins the end of the footage to its beginning.
+          # Trimming from the crossfade point makes the first and last frames match.
+          ffmpeg -y -threads 2 -i /tmp/fire.webm \
+            -filter_complex "[0:v]setpts=1.111111*PTS,fps=20,format=yuv420p,split=2[a][b];[a][b]xfade=transition=fade:duration=1.5:offset=${OFFSET},trim=start=${START}:duration=${LENGTH},setpts=PTS-STARTPTS[out]" \
+            -map "[out]" -an -c:v libx264 -preset ultrafast -tune fastdecode -threads 2 -crf 25 -profile:v baseline -level 4.0 -pix_fmt yuv420p -movflags +faststart \
             app/src/main/assets/scenes/fireplace.mp4
-          curl -fL --retry 4 --retry-delay 3 --connect-timeout 30 \
-            "https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav" \
-            -o /tmp/fire-crackle.wav
-          ffmpeg -y -i /tmp/fire-crackle.wav -t 60 -af "loudnorm=I=-9:LRA=5:TP=-1.0,alimiter=limit=0.98" \
+          AUDIO_URL="$(curl -fsSL --retry 4 --retry-delay 2 \
+            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFire_Crackle.wav&prop=imageinfo&iiprop=url&format=json' \
+            -H 'User-Agent: FireplaceTV/0.2' | \
+            python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
+          curl -fL --retry 4 --retry-delay 2 --connect-timeout 20 "$AUDIO_URL" -o /tmp/fire.wav
+          ffmpeg -y -stream_loop 1 -i /tmp/fire.wav -t 60 \
+            -af "loudnorm=I=-9:LRA=5:TP=-1.0,alimiter=limit=0.98" \
             -ac 2 -ar 44100 -b:a 160k app/src/main/assets/audio/crackle.mp3
           test -s app/src/main/assets/scenes/fireplace.mp4
           test -s app/src/main/assets/audio/crackle.mp3
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 app/src/main/assets/scenes/fireplace.mp4
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
