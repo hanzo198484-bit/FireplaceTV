@@ -12,14 +12,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 
-/**
- * Uses Android VideoView rather than a manually managed SurfaceView.
- * VideoView owns its surface lifecycle, which is more reliable on older TV firmware.
- */
+/** Full-screen long-form fireplace playback. Audio is muxed with video to avoid a second drifting loop. */
 public final class FireplacePlayerView extends FrameLayout {
     private final VideoView video;
     private final TextView status;
-    private MediaPlayer audio;
     private boolean started;
     private boolean released;
 
@@ -41,12 +37,13 @@ public final class FireplacePlayerView extends FrameLayout {
         if (released || video.isPlaying()) return;
         try {
             File clip = new File(getContext().getCacheDir(), "fireplace.mp4");
-            if (!clip.isFile() || clip.length() < 100_000) {
+            if (!clip.isFile() || clip.length() < 1_000_000) {
                 try (InputStream in = getContext().getAssets().open("scenes/fireplace.mp4");
                      FileOutputStream out = new FileOutputStream(clip)) {
                     byte[] buffer = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    out.getFD().sync();
                 }
             }
             video.setOnPreparedListener(mp -> {
@@ -55,7 +52,6 @@ public final class FireplacePlayerView extends FrameLayout {
                 mp.setVolume(1.0f, 1.0f);
                 status.setVisibility(GONE);
                 video.start();
-                startAudio();
             });
             video.setOnErrorListener((mp, what, extra) -> {
                 status.setText("Не удалось запустить видео. Код: " + what + "/" + extra);
@@ -70,32 +66,14 @@ public final class FireplacePlayerView extends FrameLayout {
         }
     }
 
-    private void startAudio() {
-        if (audio != null || !started || released) return;
-        try {
-            android.content.res.AssetFileDescriptor afd = getContext().getAssets().openFd("audio/crackle.mp3");
-            audio = new MediaPlayer();
-            audio.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            afd.close();
-            audio.setLooping(true);
-            audio.setVolume(1.0f, 1.0f);
-            audio.setOnPreparedListener(mp -> { if (started && !released) mp.start(); });
-            audio.prepareAsync();
-        } catch (Exception ignored) {
-            if (audio != null) { audio.release(); audio = null; }
-        }
-    }
-
     public void stopPlayback() {
         started = false;
         if (video.isPlaying()) video.pause();
-        if (audio != null) { try { audio.pause(); } catch (IllegalStateException ignored) {} }
     }
 
     public void release() {
         released = true;
         started = false;
         video.stopPlayback();
-        if (audio != null) { try { audio.stop(); } catch (IllegalStateException ignored) {} audio.release(); audio = null; }
     }
 }
