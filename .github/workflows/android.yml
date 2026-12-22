@@ -44,7 +44,7 @@ jobs:
             -map "[out]" -an -c:v libx264 -preset ultrafast -tune fastdecode -threads 2 -crf 25 -profile:v baseline -level 4.0 -pix_fmt yuv420p -movflags +faststart \
             app/src/main/assets/scenes/fireplace.mp4
           AUDIO_URL="$(curl -fsSL --retry 4 --retry-delay 2 \
-            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFire_Crackle.wav&prop=imageinfo&iiprop=url&format=json' \
+            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AWWS%20Fireoftheforge.ogg&prop=imageinfo&iiprop=url&format=json' \
             -H 'User-Agent: FireplaceTV/0.2' | \
             python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
           curl -fL --retry 4 --retry-delay 2 --connect-timeout 20 "$AUDIO_URL" -o /tmp/fire.wav
