@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           # Encode a six-minute calm section. VideoView repeats it locally; audio stays muxed and synchronized.
           timeout 40m ffmpeg -hide_banner -y -threads 2 -i /tmp/hearth.webm -t 360 \
-            -vf "setpts=1.111111*PTS,fps=20,crop=1280:720:320:180,scale=1920:1080:flags=fast_bilinear,eq=brightness=0.035:contrast=1.06:saturation=1.12,setsar=1,format=yuv420p" \
+            -vf "setpts=1.111111*PTS,fps=20,crop=1100:620:410:230,scale=1920:1080:flags=fast_bilinear,eq=brightness=0.10:contrast=1.05:saturation=1.15,setsar=1,format=yuv420p" \
             -af "atempo=0.9" -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1800k -bufsize 3600k -profile:v main -level 4.0 \
             -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart \
             app/src/main/assets/scenes/fireplace.mp4
