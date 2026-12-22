@@ -49,7 +49,6 @@ public final class FireplacePlayerView extends FrameLayout {
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
                 }
             }
-            video.setVideoURI(Uri.fromFile(clip));
             video.setOnPreparedListener(mp -> {
                 if (!started || released) return;
                 mp.setLooping(true);
@@ -64,6 +63,7 @@ public final class FireplacePlayerView extends FrameLayout {
                 return true;
             });
             video.setOnCompletionListener(mp -> { if (started && !released) video.start(); });
+            video.setVideoURI(Uri.fromFile(clip));
         } catch (Exception e) {
             status.setText("Ошибка загрузки видеосцены: " + e.getClass().getSimpleName());
             status.setVisibility(VISIBLE);
