@@ -29,7 +29,7 @@ jobs:
           mkdir -p app/src/main/assets/scenes
           ~/.local/bin/yt-dlp --no-playlist --no-warnings -f "best[ext=mp4]/best" \
             -o '/tmp/fireplace-source.%(ext)s' \
-            "https://pixabay.com/videos/fireplace-fire-flame-firewood-log-19166/"
+            "https://www.pexels.com/video/fireplace-855381/"
           SOURCE="$(find /tmp -maxdepth 1 -name 'fireplace-source.*' -type f | head -n 1)"
           test -n "$SOURCE"
           ffmpeg -y -i "$SOURCE" -an -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=25,format=yuv420p" \
