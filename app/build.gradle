@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ru.fireplacetv'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ru.fireplacetv'
+        minSdk 28
+        targetSdk 28
+        versionCode 1
+        versionName '0.1'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
