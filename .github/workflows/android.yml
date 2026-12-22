@@ -19,6 +19,23 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install --user --upgrade yt-dlp
+      - name: Download licensed fireplace footage
+        run: |
+          mkdir -p app/src/main/assets/scenes
+          ~/.local/bin/yt-dlp --no-playlist --no-warnings -f "best[ext=mp4]/best" \
+            -o /tmp/fireplace-source.%(ext)s \
+            "https://pixabay.com/videos/fireplace-fire-flame-firewood-log-19166/"
+          SOURCE="$(find /tmp -maxdepth 1 -name 'fireplace-source.*' -type f | head -n 1)"
+          test -n "$SOURCE"
+          ffmpeg -y -i "$SOURCE" -an -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=25,format=yuv420p" \
+            -c:v libx264 -preset veryfast -crf 24 -movflags +faststart -t 90 \
+            app/src/main/assets/scenes/fireplace.mp4
+          test -s app/src/main/assets/scenes/fireplace.mp4
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
