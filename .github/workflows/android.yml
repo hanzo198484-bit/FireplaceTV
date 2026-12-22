@@ -23,19 +23,33 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python3 -m pip install --user --upgrade yt-dlp
-      - name: Download licensed fireplace footage
+      - name: Download fireplace media from direct media hosts
         run: |
-          mkdir -p app/src/main/assets/scenes
-          ~/.local/bin/yt-dlp --no-playlist --no-warnings -f "best[ext=mp4]/best" \
-            -o '/tmp/fireplace-source.%(ext)s' \
-            "https://www.pexels.com/video/fireplace-855381/"
-          SOURCE="$(find /tmp -maxdepth 1 -name 'fireplace-source.*' -type f | head -n 1)"
-          test -n "$SOURCE"
-          ffmpeg -y -i "$SOURCE" -an -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=25,format=yuv420p" \
+          mkdir -p app/src/main/assets/scenes app/src/main/assets/audio
+          VIDEO_URLS=(
+            "https://videos.pexels.com/video-files/855381/855381-hd_1920_1080_25fps.mp4"
+            "https://videos.pexels.com/video-files/855381/855381-sd_640_360_25fps.mp4"
+          )
+          DOWNLOADED=0
+          for URL in "${VIDEO_URLS[@]}"; do
+            if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 "$URL" -o /tmp/fireplace-source.mp4; then
+              DOWNLOADED=1
+              break
+            fi
+          done
+          test "$DOWNLOADED" = "1"
+          test -s /tmp/fireplace-source.mp4
+          ffmpeg -y -i /tmp/fireplace-source.mp4 -an \
+            -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=25,format=yuv420p" \
             -c:v libx264 -preset veryfast -crf 24 -movflags +faststart -t 90 \
             app/src/main/assets/scenes/fireplace.mp4
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav" \
+            -o /tmp/fire-crackle.wav
+          ffmpeg -y -i /tmp/fire-crackle.wav -t 60 -ac 2 -ar 44100 -b:a 128k \
+            app/src/main/assets/audio/crackle.mp3
           test -s app/src/main/assets/scenes/fireplace.mp4
+          test -s app/src/main/assets/audio/crackle.mp3
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
