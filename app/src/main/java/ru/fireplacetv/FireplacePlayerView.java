@@ -3,86 +3,75 @@ package ru.fireplacetv;
 import android.content.Context;
 import android.graphics.Color;
 import android.media.MediaPlayer;
+import android.net.Uri;
 import android.view.Gravity;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import java.io.IOException;
+import android.widget.VideoView;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
-/** Full-screen, hardware-decoded fireplace footage with a seamless loop. */
-public final class FireplacePlayerView extends FrameLayout implements SurfaceHolder.Callback {
-    private final SurfaceView surface;
+/**
+ * Uses Android VideoView rather than a manually managed SurfaceView.
+ * VideoView owns its surface lifecycle, which is more reliable on older TV firmware.
+ */
+public final class FireplacePlayerView extends FrameLayout {
+    private final VideoView video;
     private final TextView status;
-    private MediaPlayer video;
     private MediaPlayer audio;
-    private boolean surfaceReady;
     private boolean started;
-    private boolean destroyed;
+    private boolean released;
 
     public FireplacePlayerView(Context context) {
         super(context);
         setBackgroundColor(Color.BLACK);
-        surface = new SurfaceView(context);
-        surface.setBackgroundColor(Color.BLACK);
-        addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        surface.getHolder().addCallback(this);
-
+        video = new VideoView(context);
+        addView(video, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         status = new TextView(context);
-        status.setTextColor(0xffd7dce0);
+        status.setTextColor(0xffeeeeee);
         status.setTextSize(18);
         status.setGravity(Gravity.CENTER);
-        status.setText("FIREPLACE TV\\n\\nЛокальная видеосцена пока не добавлена.");
-        status.setPadding(48, 32, 48, 32);
+        status.setText("Загрузка камина…");
         addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     public void startPlayback() {
         started = true;
-        if (surfaceReady && !destroyed && video == null) prepareVideo();
-    }
-
-    public void stopPlayback() {
-        started = false;
-        releasePlayers();
-    }
-
-    public void release() {
-        destroyed = true;
-        started = false;
-        releasePlayers();
-        surface.getHolder().removeCallback(this);
-    }
-
-    private void prepareVideo() {
+        if (released || video.isPlaying()) return;
         try {
-            android.content.res.AssetFileDescriptor afd = getContext().getAssets().openFd("scenes/fireplace.mp4");
-            video = new MediaPlayer();
-            video.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            afd.close();
-            video.setDisplay(surface.getHolder());
-            video.setLooping(true);
+            File clip = new File(getContext().getCacheDir(), "fireplace.mp4");
+            if (!clip.isFile() || clip.length() < 100_000) {
+                try (InputStream in = getContext().getAssets().open("scenes/fireplace.mp4");
+                     FileOutputStream out = new FileOutputStream(clip)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                }
+            }
+            video.setVideoURI(Uri.fromFile(clip));
             video.setOnPreparedListener(mp -> {
-                if (!started || destroyed) { mp.release(); video = null; return; }
+                if (!started || released) return;
+                mp.setLooping(true);
+                mp.setVolume(1.0f, 1.0f);
                 status.setVisibility(GONE);
-                mp.start();
-                prepareAudio();
+                video.start();
+                startAudio();
             });
             video.setOnErrorListener((mp, what, extra) -> {
+                status.setText("Не удалось запустить видео. Код: " + what + "/" + extra);
                 status.setVisibility(VISIBLE);
-                status.setText("Не удалось воспроизвести сцену.");
-                releasePlayers();
                 return true;
             });
-            video.prepareAsync();
-        } catch (IOException | RuntimeException e) {
-            if (video != null) { video.release(); video = null; }
+            video.setOnCompletionListener(mp -> { if (started && !released) video.start(); });
+        } catch (Exception e) {
+            status.setText("Ошибка загрузки видеосцены: " + e.getClass().getSimpleName());
             status.setVisibility(VISIBLE);
-            status.setText("Видеосцена не найдена.");
         }
     }
 
-    private void prepareAudio() {
+    private void startAudio() {
+        if (audio != null || !started || released) return;
         try {
             android.content.res.AssetFileDescriptor afd = getContext().getAssets().openFd("audio/crackle.mp3");
             audio = new MediaPlayer();
@@ -90,26 +79,23 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
             afd.close();
             audio.setLooping(true);
             audio.setVolume(1.0f, 1.0f);
-            audio.setOnPreparedListener(mp -> { if (started && !destroyed) mp.start(); });
+            audio.setOnPreparedListener(mp -> { if (started && !released) mp.start(); });
             audio.prepareAsync();
-        } catch (IOException | RuntimeException ignored) {
+        } catch (Exception ignored) {
             if (audio != null) { audio.release(); audio = null; }
         }
     }
 
-    private void releasePlayers() {
-        if (audio != null) { try { audio.stop(); } catch (IllegalStateException ignored) {} audio.release(); audio = null; }
-        if (video != null) { try { video.stop(); } catch (IllegalStateException ignored) {} video.release(); video = null; }
-        status.setVisibility(VISIBLE);
+    public void stopPlayback() {
+        started = false;
+        if (video.isPlaying()) video.pause();
+        if (audio != null) { try { audio.pause(); } catch (IllegalStateException ignored) {} }
     }
 
-    @Override public void surfaceCreated(SurfaceHolder holder) {
-        surfaceReady = true;
-        if (started && !destroyed) prepareVideo();
-    }
-    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
-    @Override public void surfaceDestroyed(SurfaceHolder holder) {
-        surfaceReady = false;
-        releasePlayers();
+    public void release() {
+        released = true;
+        started = false;
+        video.stopPlayback();
+        if (audio != null) { try { audio.stop(); } catch (IllegalStateException ignored) {} audio.release(); audio = null; }
     }
 }
