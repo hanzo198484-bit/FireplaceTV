@@ -77,7 +77,7 @@ jobs:
               offset=i*(d-fade)
               filters.append(f'[{prev}][v{i}]xfade=transition=fade:duration={fade}:offset={offset:.3f}[{out}]')
               prev=out
-          cmd=f'ffmpeg -hide_banner -y -filter_complex_threads 2 {inputs} -filter_complex "'+';'.join(filters)+f'" -map "[{prev}]" -vf format=yuv420p -pix_fmt yuv420p -t 360 -an -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1500k -bufsize 3000k -profile:v main -level 4.0 -movflags +faststart /tmp/fireplace-long.mp4'
+          cmd=f'ffmpeg -hide_banner -y -filter_complex_threads 2 {inputs} -filter_complex "'+';'.join(filters)+f'" -map "[{prev}]" -pix_fmt yuv420p -t 360 -an -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1500k -bufsize 3000k -profile:v main -level 4.0 -movflags +faststart /tmp/fireplace-long.mp4'
           open('/tmp/video-build.sh','w').write('#!/usr/bin/env bash\nset -euo pipefail\n'+cmd+'\n')
           PY
           bash /tmp/video-build.sh
