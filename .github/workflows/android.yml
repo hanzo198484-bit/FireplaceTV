@@ -10,10 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download fireplace scene
-        run: |
-          mkdir -p app/src/main/assets/scenes
-          curl -fL 'https://sdmntprnortheu.oaiusercontent.com/files/00000000-1ad4-8243-951e-da0f1868184a/raw?se=2026-12-22T14%3A09%3A56Z&sp=r&sv=2026-06-06&sr=b&scid=85807020-fdb6-581d-b878-a662893ab767&skoid=7b771594-2b4f-4e93-93be-fdeeeb59aaf9&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-22T05%3A42%3A54Z&ske=2026-12-23T05%3A42%3A54Z&sks=b&skv=2026-06-06&sig=xxqYiVmipetFFnWP8PKnrUNvSJjIMk/SlKiLD1D6%2BRA%3D' -o app/src/main/assets/scenes/fireplace.mp4
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
