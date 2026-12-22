@@ -36,7 +36,7 @@ jobs:
           VIDEO_URL="$(python3 - <<'PY'
           import re
           html = open('/tmp/pexels.html', encoding='utf-8').read().replace('\\u0026', '&').replace('\\/', '/')
-          urls = list(dict.fromkeys(re.findall(r'https://videos\\.pexels\\.com/video-files/[^"\\\\ ]+?\\.mp4(?:\\?[^"\\\\ ]*)?', html)))
+          urls = list(dict.fromkeys(re.findall(r'https://videos.pexels.com/video-files/[^" ]+?mp4', html)))
           if not urls:
               raise SystemExit('Pexels page did not expose a downloadable MP4 URL')
           preferred = [u for u in urls if '1920_1080' in u or '3840_2160' in u]
