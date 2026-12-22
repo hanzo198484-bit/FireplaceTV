@@ -10,11 +10,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import java.io.IOException;
 
-/**
- * Hardware-decoded local fireplace scene.
- * Place a seamless H.264 MP4 at assets/scenes/fireplace.mp4 and optional
- * AAC/MP3 crackling audio at assets/audio/crackle.mp3.
- */
+/** Full-screen, hardware-decoded fireplace footage with a seamless loop. */
 public final class FireplacePlayerView extends FrameLayout implements SurfaceHolder.Callback {
     private final SurfaceView surface;
     private final TextView status;
@@ -28,6 +24,7 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
         super(context);
         setBackgroundColor(Color.BLACK);
         surface = new SurfaceView(context);
+        surface.setBackgroundColor(Color.BLACK);
         addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         surface.getHolder().addCallback(this);
 
@@ -35,7 +32,7 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
         status.setTextColor(0xffd7dce0);
         status.setTextSize(18);
         status.setGravity(Gravity.CENTER);
-        status.setText("FIREPLACE TV\n\nЛокальная видеосцена пока не добавлена.\nФайл: assets/scenes/fireplace.mp4");
+        status.setText("FIREPLACE TV\\n\\nЛокальная видеосцена пока не добавлена.");
         status.setPadding(48, 32, 48, 32);
         addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
@@ -73,7 +70,7 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
             });
             video.setOnErrorListener((mp, what, extra) -> {
                 status.setVisibility(VISIBLE);
-                status.setText("Не удалось воспроизвести сцену.\nПроверьте формат MP4/H.264 и файл fireplace.mp4.");
+                status.setText("Не удалось воспроизвести сцену.");
                 releasePlayers();
                 return true;
             });
@@ -81,7 +78,7 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
         } catch (IOException | RuntimeException e) {
             if (video != null) { video.release(); video = null; }
             status.setVisibility(VISIBLE);
-            status.setText("Видеосцена не найдена.\nДобавьте assets/scenes/fireplace.mp4");
+            status.setText("Видеосцена не найдена.");
         }
     }
 
@@ -92,7 +89,7 @@ public final class FireplacePlayerView extends FrameLayout implements SurfaceHol
             audio.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
             afd.close();
             audio.setLooping(true);
-            audio.setVolume(0.75f, 0.75f);
+            audio.setVolume(1.0f, 1.0f);
             audio.setOnPreparedListener(mp -> { if (started && !destroyed) mp.start(); });
             audio.prepareAsync();
         } catch (IOException | RuntimeException ignored) {
