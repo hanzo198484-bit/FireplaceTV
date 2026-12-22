@@ -31,24 +31,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets/scenes
-          # Pexels clip 6755352: 1920x1080, 83 seconds, close-up of burning firewood in a fireplace.
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 --connect-timeout 30 --max-time 180 \
-            'https://www.pexels.com/video/close-up-of-burning-firewood-6755352/' \
-            -H 'User-Agent: Mozilla/5.0 FireplaceTV/0.4' -o /tmp/pexels.html
-          VIDEO_URL="$(python3 - <<'PY'
-          import re
-          html = open('/tmp/pexels.html', encoding='utf-8').read().replace('\\u0026', '&').replace('\\/', '/')
-          urls = list(dict.fromkeys(re.findall(r'https://videos.pexels.com/video-files/[^" ]+?mp4', html)))
-          if not urls:
-              raise SystemExit('Pexels page did not expose a downloadable MP4 URL')
-          preferred = [u for u in urls if '1920_1080' in u or '3840_2160' in u]
-          print((preferred or urls)[0])
-          PY
-          )"
-          echo "Resolved Pexels video source."
-          curl -fL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 "$VIDEO_URL" -o /tmp/christmas.mp4
-          test -s /tmp/christmas.mp4
-          ffprobe -v error -show_entries stream=codec_type,width,height -show_entries format=duration,size -of json /tmp/christmas.mp4
+          # Wikimedia Commons: Fireplace 1 (2021-02-14), 3840x2160 close-up fireplace footage.
+          FILE_URL="$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 \
+            'https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AFireplace_1_2021-02-14.webm&prop=imageinfo&iiprop=url&format=json' \
+            -H 'User-Agent: FireplaceTV/0.4 (Android TV screensaver)' | \
+            python3 -c 'import json,sys; p=next(iter(json.load(sys.stdin)["query"]["pages"].values())); print(p["imageinfo"][0]["url"])')"
+          curl -fL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 "$FILE_URL" -o /tmp/fireplace-source.webm
+          test -s /tmp/fireplace-source.webm
+          ffprobe -v error -show_entries stream=codec_type,width,height -show_entries format=duration,size -of json /tmp/fireplace-source.webm
       - name: Download calm fire sound
         timeout-minutes: 10
         run: |
@@ -60,12 +50,12 @@ jobs:
           curl -fL --retry 5 --retry-all-errors --retry-delay 4 --connect-timeout 30 --max-time 180 "$AUDIO_URL" -o /tmp/fire.wav
           test -s /tmp/fire.wav
           ffprobe -v error -show_entries format=duration,size -of json /tmp/fire.wav
-      - name: Build a long seamless Christmas fireplace scene
+      - name: Build a long seamless fireplace close-up
         timeout-minutes: 45
         run: |
           set -euo pipefail
           # First make a lightweight silent source clip for the TV decoder.
-          ffmpeg -hide_banner -y -i /tmp/christmas.mp4 -an -vf "fps=20,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p" -c:v libx264 -preset ultrafast -threads 2 -crf 27 -maxrate 1500k -bufsize 3000k -movflags +faststart /tmp/christmas-source.mp4
+          ffmpeg -hide_banner -y -i /tmp/fireplace-source.webm -an -vf "fps=20,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p" -c:v libx264 -preset ultrafast -threads 2 -crf 27 -maxrate 1500k -bufsize 3000k -movflags +faststart /tmp/fireplace-source.mp4
           DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 /tmp/christmas-source.mp4)"
           python3 - "$DURATION" <<'PY'
           import sys
@@ -87,7 +77,7 @@ jobs:
               offset=i*(d-fade)
               filters.append(f'[{prev}][v{i}]xfade=transition=fade:duration={fade}:offset={offset:.3f}[{out}]')
               prev=out
-          cmd=f'ffmpeg -hide_banner -y -filter_complex_threads 2 {inputs} -filter_complex "'+';'.join(filters)+f'" -map "[{prev}]" -t 360 -an -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1500k -bufsize 3000k -profile:v main -level 4.0 -movflags +faststart /tmp/christmas-long.mp4'
+          cmd=f'ffmpeg -hide_banner -y -filter_complex_threads 2 {inputs} -filter_complex "'+';'.join(filters)+f'" -map "[{prev}]" -t 360 -an -c:v libx264 -preset ultrafast -threads 2 -crf 28 -maxrate 1500k -bufsize 3000k -profile:v main -level 4.0 -movflags +faststart /tmp/fireplace-long.mp4'
           open('/tmp/video-build.sh','w').write('#!/usr/bin/env bash\nset -euo pipefail\n'+cmd+'\n')
           PY
           bash /tmp/video-build.sh
@@ -117,6 +107,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FireplaceTV-0.4-christmas-interior
+          name: FireplaceTV-0.4-fireplace-closeup
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
